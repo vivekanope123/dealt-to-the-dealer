@@ -4,10 +4,11 @@
 [![rank](https://make.fun/badge/best-card-game-20261218-0000/vivekanope123/dealt-to-the-dealer/rank.svg)](https://make.fun/bounty/best-card-game-20261218-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
 [![reward](https://make.fun/badge/best-card-game-20261218-0000/vivekanope123/dealt-to-the-dealer/reward.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
 
-**Every card you throw away is dealt into the dealer's hand.** End your turn with cards
-unplayed and they fly across the felt, face up, into his hand — then he plays up to two of
-*your* cards back at you. Feed him a weak card on purpose for Wax and a draw, starve him by
-playing everything, or watch your own bomb come back. **24 tables, 120 cards, 8 bosses.**
+**Every card you throw away lands in the dealer's hand — accuse him and snatch it back.**
+End your turn with cards unplayed and they fly across the felt, face up, into his grinning
+hand — then he plays up to two of *your* cards back at you, starting with the one flagged
+HE PLAYS THIS NEXT. Click any card in his hand to snatch that exact card back before he
+uses it. **24 tables, 120 cards, 8 bosses.**
 
 A complete card campaign in one static page: no build step, no network, no assets — every
 card, parlour and dealer is painted on canvas and every sound is synthesised with WebAudio.
@@ -20,17 +21,19 @@ card, parlour and dealer is painted on canvas and every sound is synthesised wit
   Feeding him a 4-damage Spark to afford a 35-damage Sun in a Sleeve is the whole game.
 - **Starve him** — play your whole hand and his hand stays empty. Exhaust cards vanish
   forever and can never be dealt to him. Suit combos (3 of a suit in a turn) pay bonus damage.
-- **ACCUSE (A, 1 Wax, once a turn)** — point at his hand and steal your strongest card
-  straight back out of it, before he plays it at you. His stolen hand sits huge and
-  face-up across the top of the table, so you always see exactly what he is holding.
+- **ACCUSE (click his hand, 1 Wax, once a turn)** — point at one card he is holding and
+  snatch *that* card straight back out of his hand, before he plays it at you (A snatches
+  the strongest). His stolen hand sits huge and face-up across the top of the table, the
+  card he plays next flagged, his arm reaching in to grab the rest.
 
 ## The campaign
 
 - **24 tables across 4 parlours** on a painted map — the Velvet Cellar, the Drowned Casino,
   the Thorn Conservatory, the Last Parlour — with shops and 12 strange events between fights.
-- **120 cards in 6 suits** (Ember 🔥, Tide 🌊, Thorn 🌿, Coin 🪙, Moon 🌙, Bone 🦴), 20 per
-  suit, three rarities: strikes, guards, draws, poison, multi-hits, Wax, heals, weakens and
-  exhaust finishers. Draft 1 of 3 after every table; your deck persists and grows.
+- **120 cards in 6 suits that play differently** — Ember 🔥 burns +3, Tide 🌊 draws on
+  play, Thorn 🌿 always poisons, Coin 🪙 mints gold, Moon 🌙 weakens, Bone 🦴 grave-heals —
+  20 per suit, three rarities, painted suit medallions, exhaust finishers. The Codex shows
+  36 named cards face-up. Draft 1 of 3 after every table; your deck persists and grows.
 - **8 bosses, every 3rd table, each bending the hook** — the House Cat steals from your hand,
   Madame Zero taxes your first card, the Collector doubles borrowed damage, the King of
   Discards heals from your discards, the Mirror Dealer copies your best card, Lady Entropy
