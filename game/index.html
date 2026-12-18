@@ -210,7 +210,7 @@ function btn(x,y,w,h,label,fn,col){buttons.push({x,y,w,h,fn});const hov=mouse.x>
  rr(x,y,w,h,12);ctx.fillStyle=hov?'#ffd24d':(col||'#2a1b4d');ctx.fill();ctx.strokeStyle='#ffd24d';ctx.lineWidth=2;ctx.stroke();
  txt(label,x+w/2,y+h/2+7,19,hov?'#241243':'#fff','center')}
 function drawCard(x,y,w,h,c,opts){opts=opts||{};const s=SUITS[c.suit];
- ctx.save();if(opts.rot){ctx.translate(x+w/2,y+h/2);ctx.rotate(opts.rot);ctx.translate(-w/2,-h/2)}
+ ctx.save();if(opts.rot){ctx.translate(x+w/2,y+h/2);ctx.rotate(opts.rot);ctx.translate(-x-w/2,-y-h/2)}
  rr(x,y,w,h,12);const g=ctx.createLinearGradient(x,y,x,y+h);g.addColorStop(0,'#fff8ea');g.addColorStop(1,'#e8dcc0');ctx.fillStyle=g;ctx.fill();
  ctx.lineWidth=opts.glow?5:3;ctx.strokeStyle=opts.glow?'#ffd24d':s.col;ctx.stroke();
  rr(x,y,w,34,12);ctx.fillStyle=s.dark;ctx.fill();ctx.fillRect(x,y+20,w,14);
@@ -226,9 +226,9 @@ function wrap(s,x,y,maxw,size,col){ctx.font='700 '+size+'px Georgia,serif';ctx.f
  const words=s.split(' ');let line='',yy=y;for(const wd of words){if(ctx.measureText(line+wd).width>maxw){ctx.fillText(line,x,yy);yy+=size+3;line=''}line+=wd+' '}ctx.fillText(line,x,yy)}
 function bar(x,y,w,h,v,max,col,label){rr(x,y,w,h,8);ctx.fillStyle='#1a1030';ctx.fill();rr(x,y,w*clamp(v/max,0,1),h,8);ctx.fillStyle=col;ctx.fill();
  txt(label,x+w/2,y+h-4,13,'#fff','center')}
-function header(){txt('🂡 DEALT TO THE DEALER',24,36,24,'#ffd24d');txt('every card you throw away is dealt into the dealer\'s hand',24,58,15,'#cbb8ff');
- if(G){txt('❤ '+Math.max(0,G.hp)+'/'+G.maxhp+'   🪙 '+G.gold+'   🂠 deck '+G.deck.length+'   ✦ score '+G.score+'   table '+Math.min(24,G.table+1)+'/24',1256,36,17,'#fff','right');
- txt('relics: '+(G.relics.length?G.relics.map(r=>RELICS[r].name).join(' · '):'none yet'),1256,58,12,'#9f8fd0','right')}}
+function header(){txt('🂡 DEALT TO THE DEALER',24,38,27,'#ffd24d');txt('EVERY CARD YOU THROW AWAY IS DEALT INTO THE DEALER\'S HAND',24,62,16,'#ffe9a8');
+ if(G){txt('❤ '+Math.max(0,G.hp)+'/'+G.maxhp+'   🪙 '+G.gold+'   🂠 deck '+G.deck.length+'   ✦ '+G.score+'   table '+Math.min(24,G.table+1)+'/24',1256,38,17,'#fff','right');
+ txt('relics '+G.relics.length+'/24',1256,62,13,'#9f8fd0','right')}}
 
 // ---------- screens ----------
 function drawTitle(){bg('#160b2e','#3d0f2e');
@@ -269,11 +269,17 @@ function drawBattle(){bg('#0e2a1e','#123d2a');
  txt(B.tb.boss?'👑':'🎩',dx,dy+20,58,'#fff','center');
  txt(B.tb.name,dx,dy+96,19,'#fff','center');if(B.tb.boss)wrap(B.tb.boss.rule,dx-105,dy+118,210,13,'#ffb3c2');
  bar(dx-125,dy+150,250,22,Math.max(0,B.dhp),B.dmax,'#e83e6b','DEALER ❤ '+Math.max(0,B.dhp)+'/'+B.dmax+(B.dblock?'  🛡'+B.dblock:'')+(B.poison?'  ☠'+B.poison:'')+(B.weak?'  Weak '+B.weak:''));
- rr(408,104,464,30,10);ctx.fillStyle='#7a1030';ctx.fill();ctx.strokeStyle='#ffb3c2';ctx.stroke();
- txt('🂠 DEALER\'S HAND — your thrown-away cards',640,125,16,'#fff','center');
- if(!B.borrowed.length)txt('(empty — you starved him!)',640,168,16,'#9fe8bb','center');
- B.borrowed.slice(0,5).forEach((id,i)=>drawCard(420+i*92,140,86,122,cardById(id),{tag:'YOURS!'}));
- if(B.borrowed.length>5)txt('+'+(B.borrowed.length-5)+' more in his hand',640,282,15,'#ffb3c2','center');
+ // the hook, drawn: a dashed arc from YOUR hand up into HIS hand
+ ctx.save();ctx.strokeStyle='rgba(255,84,112,.75)';ctx.lineWidth=4;ctx.setLineDash([10,9]);
+ ctx.beginPath();ctx.moveTo(640,500);ctx.quadraticCurveTo(640,300,640,292);ctx.stroke();ctx.setLineDash([]);
+ ctx.fillStyle='#ff5470';ctx.beginPath();ctx.moveTo(640,278);ctx.lineTo(626,300);ctx.lineTo(654,300);ctx.closePath();ctx.fill();
+ ctx.restore();
+ rr(368,100,544,36,10);ctx.fillStyle='#7a1030';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#ffb3c2';ctx.stroke();
+ txt('🂠 DEALER\'S HAND — YOUR thrown-away cards',640,124,19,'#fff','center');
+ if(!B.borrowed.length)txt('(empty — you starved him!)',640,178,18,'#9fe8bb','center');
+ const bn=Math.min(5,B.borrowed.length),bw=bn>3?96:112,bh=bn>3?136:158,bgap=10,bx0=640-(bn*bw+(bn-1)*bgap)/2;
+ B.borrowed.slice(0,5).forEach((id,i)=>drawCard(bx0+i*(bw+bgap),142,bw,bh,cardById(id),{tag:'YOURS!',glow:true}));
+ if(B.borrowed.length>5)txt('+'+(B.borrowed.length-5)+' more in his hand',640,318,15,'#ffb3c2','center');
  // intent
  rr(60,120,300,118,14);ctx.fillStyle='rgba(20,8,40,.88)';ctx.fill();ctx.strokeStyle='#ff5470';ctx.lineWidth=2;ctx.stroke();
  txt('⚠ DEALER INTENT',76,148,16,'#ff8fa8');txt(B.intent.kind+'  '+B.intent.val,76,182,30,'#fff');
@@ -284,8 +290,8 @@ function drawBattle(){bg('#0e2a1e','#123d2a');
  txt('🕯 Wax '+B.energy+'/3'+(B.combo?'   ✦ COMBO x'+B.combo:''),150,424,20,'#ffd24d','center');
  txt('🂠 draw '+B.draw.length+'   discard '+B.discardPile.length+'   turn '+B.turn,150,452,14,'#cbb8ff','center');
  // message banner: the hook, always visible
- rr(300,452,680,40,12);ctx.fillStyle='rgba(20,8,40,.9)';ctx.fill();ctx.strokeStyle='#ffd24d';ctx.stroke();
- txt(B.msg,640,478,16,'#fff','center');
+ rr(280,448,720,44,12);ctx.fillStyle='rgba(20,8,40,.92)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#ffd24d';ctx.stroke();
+ txt(B.msg,640,477,19,'#fff','center');
  // hand
  const n=B.hand.length,hw=142,gap=10,total=n*hw+(n-1)*gap,x0=640-total/2;
  B.hand.forEach((id,i)=>{const c=cardById(id),x=x0+i*(hw+gap),hov=mouse.x>x&&mouse.x<x+hw&&mouse.y>505&&mouse.y<505+200;
@@ -365,9 +371,11 @@ function draw(){buttons=[];frame++;ctx.save();
  else if(screen==='codex')drawCodex();else if(screen==='help')drawHelp();
  else if(screen==='win')drawEnd(true);else if(screen==='lose')drawEnd(false);
  // flying cards: the hook made visible
- flyers=flyers.filter(f=>f.t<1);flyers.forEach(f=>{f.t+=.035;const t=f.t,e=1-Math.pow(1-t,3);
+ flyers=flyers.filter(f=>f.t<1);flyers.forEach(f=>{if(!f.hold)f.t+=.035;const t=f.t,e=1-Math.pow(1-t,3);
   const x=f.x1+(f.x2-f.x1)*e,y=f.y1+(f.y2-f.y1)*e-Math.sin(t*Math.PI)*130;
-  drawCard(x-44,y-62,88,124,f.card,{rot:Math.sin(t*9)*.35,tag:f.label});});
+  for(let k=1;k<=4;k++){const tt=Math.max(0,t-k*.07),ee=1-Math.pow(1-tt,3);
+   ctx.save();ctx.globalAlpha=.16-.03*k;drawCard(f.x1+(f.x2-f.x1)*ee-52,f.y1+(f.y2-f.y1)*ee-Math.sin(tt*Math.PI)*130-73,104,146,f.card,{rot:Math.sin(tt*9)*.35});ctx.restore()}
+  drawCard(x-62,y-87,124,174,f.card,{rot:Math.sin(t*9)*.3,tag:f.label,glow:true});});
  particles=particles.filter(p=>p.life>0);particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.25;p.life--;
   ctx.globalAlpha=clamp(p.life/40,0,1);ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();ctx.globalAlpha=1});
  toasts=toasts.filter(t=>t.life>0);toasts.forEach((t,i)=>{t.life--;rr(440,64+i*44,400,38,10);ctx.fillStyle='rgba(20,8,40,.92)';ctx.fill();
@@ -396,6 +404,8 @@ if(shot){seed=777;newRun(1);G.table=shot==='boss'?23:11;G.hp=54;G.gold=214;G.sco
  else{startBattle(shot==='boss'?23:11);B.dhp=shot==='boss'?168:74;B.dblock=12;B.poison=6;B.turn=4;B.energy=2;B.combo=1;
   B.hand=[19,58,77,96,14];B.borrowed=[0,40,80];B.intent={kind:'HEAVY',val:19};
   B.msg='3 of YOUR cards sit in his hand — he plays them back next turn!';
+  // freeze the hook mid-flight: your unplayed bomb arcing up into his hand
+  flyers.push({x1:470,y1:540,x2:810,y2:240,t:.21,card:cardById(118),label:'DEALT TO DEALER',hold:true});
   if(shot==='boss'){B.phase=2;B.hand=[119,99,79,59,39];B.borrowed=[5,25,45,65,85];B.energy=3;B.combo=2;
    B.msg='PHASE II — the House holds 5 of YOUR cards and plays 3 back!';}}}
 draw();
