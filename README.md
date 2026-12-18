@@ -20,6 +20,9 @@ card, parlour and dealer is painted on canvas and every sound is synthesised wit
   Feeding him a 4-damage Spark to afford a 35-damage Sun in a Sleeve is the whole game.
 - **Starve him** — play your whole hand and his hand stays empty. Exhaust cards vanish
   forever and can never be dealt to him. Suit combos (3 of a suit in a turn) pay bonus damage.
+- **ACCUSE (A, 1 Wax, once a turn)** — point at his hand and steal your strongest card
+  straight back out of it, before he plays it at you. His stolen hand sits huge and
+  face-up across the top of the table, so you always see exactly what he is holding.
 
 ## The campaign
 

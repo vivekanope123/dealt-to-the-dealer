@@ -99,7 +99,7 @@ function startBattle(tableIdx){
  B={tb,turn:1,php:G.hp,pblock:0,energy:3,hand:[],draw:shuffle(G.deck.slice()),discardPile:[],exhausted:[],
     dhp:Math.round(baseHp*d.hp*(G.endless?1+G.cleared*.04:1)),dmax:Math.round(baseHp*d.hp),dblock:0,poison:0,weak:0,
     atk:Math.round(baseAtk*d.atk),borrowed:[],intent:null,intent2:null,playedThisTurn:0,suitCount:{},combo:0,
-    feedMode:false,msg:'Your move. Unplayed cards are dealt to the dealer!',over:false,phase:1,stolen:0,fed:0,starved:0};
+    feedMode:false,msg:'Your move. Unplayed cards are dealt to the dealer!',over:false,phase:1,stolen:0,fed:0,starved:0,accused:false,accusations:0};
  if(hasRelic(2))B.energy+=1;
  rollIntent();drawCards(5+(hasRelic(4)?1:0));screen='battle';
 }
@@ -149,6 +149,18 @@ function feedCard(idx){ // THE HOOK, voluntary: throw a card away, it is dealt t
  B.msg='You threw away '+c.name+' — it was dealt into the dealer\'s hand. +Wax, draw 1.';
  unlock('Feed the Dealer');if(B.tb.boss&&B.tb.name==='KING OF DISCARDS')B.dhp=Math.min(B.dmax,B.dhp+3);
 }
+function accuse(){ // THE COUNTER-VERB: point at his hand, steal your own card back
+ if(B.over)return;
+ if(!B.borrowed.length){B.msg='His hand is empty — nothing to accuse him of. Yet.';return}
+ if(B.accused){B.msg='You already accused him this turn. He is watching you now.';return}
+ if(B.hand.length>=7){B.msg='Your hand is full — play a card before you steal one back.';return}
+ if(B.energy<1){B.msg='Accusing costs 1 Wax. FEED a weak card first — if you dare.';return}
+ B.energy-=1;B.accused=true;B.accusations++;
+ let best=0;B.borrowed.forEach((id,i)=>{if(cardById(id).pow>cardById(B.borrowed[best]).pow)best=i});
+ const c=cardById(B.borrowed.splice(best,1)[0]);B.hand.push(c.id);G.score+=25;
+ fly(640,190,640,540,c,'STOLEN BACK!');burst(640,300,'#ffd24d',26);
+ B.msg='👉 ACCUSED! Your '+c.name+' is back in your hand. He holds '+B.borrowed.length+'.';
+}
 function endTurn(){
  if(B.over)return;
  // THE HOOK: every unplayed card is dealt face-up into the dealer's hand
@@ -181,7 +193,7 @@ function dealerTurn(){
    B.msg='The dealer plays YOUR '+c.name+' back at you for '+dmg+'!';
    fly(640,200,300,320,c,'YOUR CARD, HIS HAND');damagePlayer(dmg,B.tb.name);}
  if(G.hp<=0)return;
- B.turn++;B.energy=3+(hasRelic(2)?1:0);B.playedThisTurn=0;B.suitCount={};
+ B.turn++;B.energy=3+(hasRelic(2)?1:0);B.playedThisTurn=0;B.suitCount={};B.accused=false;
  if(!(hasRelic(12)&&B.turn===2))B.pblock=0;
  if(B.weak>0)B.weak--;
  rollIntent();drawCards(5);B.feedMode=false;
@@ -240,7 +252,7 @@ function drawTitle(){bg('#160b2e','#3d0f2e');
  btn(490,345,300,56,'▶  PLAY — Parlour',()=>newRun(1),'#7a1030');
  btn(340,345,130,56,'📖 Codex',()=>{screen='codex'});
  btn(810,345,130,56,'? How',()=>{screen='help'});
- txt('Click cards to play · F then click = FEED (throw away for Wax, dealer gets it) · E = end turn · 1-7 play',640,700,16,'#9f8fd0','center');}
+ txt('Click cards to play · F = FEED him a card · A = ACCUSE, steal it back · E = end turn · 1-7 play',640,700,16,'#9f8fd0','center');}
 function drawMap(){bg('#120826','#241243');header();
  txt('THE PARLOUR MAP — choose your next table',640,100,30,'#fff','center');
  PARLOURS.forEach((p,i)=>{const w=p.toUpperCase().split(' ');txt(w.slice(0,-1).join(' '),18,196+i*118,13,'#ffd24d');txt(w[w.length-1],18,214+i*118,13,'#ffd24d')});
@@ -262,36 +274,38 @@ function drawBattle(){bg('#0e2a1e','#123d2a');
  // felt table
  ctx.beginPath();ctx.ellipse(640,390,590,300,0,0,7);ctx.fillStyle='#175c3a';ctx.fill();ctx.lineWidth=14;ctx.strokeStyle='#5a3a1a';ctx.stroke();
  ctx.beginPath();ctx.ellipse(640,390,520,245,0,0,7);ctx.strokeStyle='rgba(255,210,77,.25)';ctx.lineWidth=3;ctx.stroke();
- header();
- txt('TABLE '+B.tb.n+'/24 · '+PARLOURS[B.tb.parlour]+(B.tb.boss?' · 👑 BOSS PHASE '+B.phase:''),640,92,19,'#ffd24d','center');
- // dealer portrait + borrowed hand (YOUR cards in HIS hand, face up centre-table)
- const dx=1055,dy=265;ctx.beginPath();ctx.arc(dx,dy,68,0,7);ctx.fillStyle=B.tb.boss?'#7a1030':'#2a1b4d';ctx.fill();ctx.lineWidth=4;ctx.strokeStyle='#ffd24d';ctx.stroke();
- txt(B.tb.boss?'👑':'🎩',dx,dy+20,58,'#fff','center');
- txt(B.tb.name,dx,dy+96,19,'#fff','center');if(B.tb.boss)wrap(B.tb.boss.rule,dx-105,dy+118,210,13,'#ffb3c2');
- bar(dx-125,dy+150,250,22,Math.max(0,B.dhp),B.dmax,'#e83e6b','DEALER ❤ '+Math.max(0,B.dhp)+'/'+B.dmax+(B.dblock?'  🛡'+B.dblock:'')+(B.poison?'  ☠'+B.poison:'')+(B.weak?'  Weak '+B.weak:''));
- // the hook, drawn: a dashed arc from YOUR hand up into HIS hand
- ctx.save();ctx.strokeStyle='rgba(255,84,112,.75)';ctx.lineWidth=4;ctx.setLineDash([10,9]);
- ctx.beginPath();ctx.moveTo(640,500);ctx.quadraticCurveTo(640,300,640,292);ctx.stroke();ctx.setLineDash([]);
- ctx.fillStyle='#ff5470';ctx.beginPath();ctx.moveTo(640,278);ctx.lineTo(626,300);ctx.lineTo(654,300);ctx.closePath();ctx.fill();
- ctx.restore();
- rr(368,100,544,36,10);ctx.fillStyle='#7a1030';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#ffb3c2';ctx.stroke();
- txt('🂠 DEALER\'S HAND — YOUR thrown-away cards',640,124,19,'#fff','center');
- if(!B.borrowed.length)txt('(empty — you starved him!)',640,178,18,'#9fe8bb','center');
- const bn=Math.min(5,B.borrowed.length),bw=bn>3?96:112,bh=bn>3?136:158,bgap=10,bx0=640-(bn*bw+(bn-1)*bgap)/2;
- B.borrowed.slice(0,5).forEach((id,i)=>drawCard(bx0+i*(bw+bgap),142,bw,bh,cardById(id),{tag:'YOURS!',glow:true}));
- if(B.borrowed.length>5)txt('+'+(B.borrowed.length-5)+' more in his hand',640,318,15,'#ffb3c2','center');
- // intent
- rr(60,120,300,118,14);ctx.fillStyle='rgba(20,8,40,.88)';ctx.fill();ctx.strokeStyle='#ff5470';ctx.lineWidth=2;ctx.stroke();
- txt('⚠ DEALER INTENT',76,148,16,'#ff8fa8');txt(B.intent.kind+'  '+B.intent.val,76,182,30,'#fff');
- txt(hasRelic(14)?'then: '+B.intent2.kind+' '+B.intent2.val:'he plays up to 2 of YOUR cards',76,212,14,'#cbb8ff');
- // player
- txt('YOU',150,300,22,'#fff','center');txt('🧑‍🎤',150,352,56,'#fff','center');
- bar(40,368,230,22,Math.max(0,G.hp),G.maxhp,'#39d98a','YOU ❤ '+Math.max(0,G.hp)+'/'+G.maxhp+(B.pblock?'  🛡'+B.pblock:''));
- txt('🕯 Wax '+B.energy+'/3'+(B.combo?'   ✦ COMBO x'+B.combo:''),150,424,20,'#ffd24d','center');
- txt('🂠 draw '+B.draw.length+'   discard '+B.discardPile.length+'   turn '+B.turn,150,452,14,'#cbb8ff','center');
- // message banner: the hook, always visible
- rr(280,448,720,44,12);ctx.fillStyle='rgba(20,8,40,.92)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#ffd24d';ctx.stroke();
- txt(B.msg,640,477,19,'#fff','center');
+ // slim top bar — the stolen hand owns the screen, not the chrome
+ txt('🂡 DEALT TO THE DEALER',24,34,22,'#ffd24d');
+ txt('TABLE '+B.tb.n+'/24 · '+PARLOURS[B.tb.parlour]+(B.tb.boss?' · 👑 BOSS PHASE '+B.phase:''),24,58,14,'#ffe9a8');
+ txt('❤ '+Math.max(0,G.hp)+'/'+G.maxhp+'   🪙 '+G.gold+'   🂠 deck '+G.deck.length+'   ✦ '+G.score,1256,34,17,'#fff','right');
+ txt('relics '+G.relics.length+'/24',1256,58,13,'#9f8fd0','right');
+ // THE HOOK, HUGE: his hand across the top of the table, your cards face up
+ rr(280,66,720,40,10);ctx.fillStyle='#7a1030';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#ffb3c2';ctx.stroke();
+ txt('🂠 THE DEALER\'S HAND — YOUR CARDS, FACE UP',640,93,21,'#fff','center');
+ if(!B.borrowed.length)txt('(empty — you starved him!)',640,190,22,'#9fe8bb','center');
+ const bn=Math.min(5,B.borrowed.length),bw=bn>3?118:138,bh=bn>3?165:192,bgap=10,bx0=640-(bn*bw+(bn-1)*bgap)/2;
+ B.borrowed.slice(0,5).forEach((id,i)=>drawCard(bx0+i*(bw+bgap),112,bw,bh,cardById(id),{tag:'YOUR CARD!',glow:true}));
+ if(B.borrowed.length>5)txt('+'+(B.borrowed.length-5)+' more of yours in his hand',640,296,15,'#ffb3c2','center');
+ // THE COUNTER-VERB, in scene 1: accuse him and steal one back
+ if(B.borrowed.length&&!B.accused)btn(395,310,490,50,'👉 ACCUSE — steal your card back (1 Wax · A)',()=>accuse(),'#c2183f');
+ else if(B.borrowed.length)btn(395,310,490,50,'👉 Accused — he guards the rest this turn',()=>accuse(),'#2a1b4d');
+ // dealer portrait, shrunk to the corner — his hand is the star
+ const dx=1090,dy=168;ctx.beginPath();ctx.arc(dx,dy,52,0,7);ctx.fillStyle=B.tb.boss?'#7a1030':'#2a1b4d';ctx.fill();ctx.lineWidth=4;ctx.strokeStyle='#ffd24d';ctx.stroke();
+ txt(B.tb.boss?'👑':'🎩',dx,dy+17,46,'#fff','center');
+ txt(B.tb.name,dx,dy+80,17,'#fff','center');if(B.tb.boss)wrap(B.tb.boss.rule,dx-100,dy+100,200,13,'#ffb3c2');
+ bar(dx-125,dy+140,250,22,Math.max(0,B.dhp),B.dmax,'#e83e6b','❤ '+Math.max(0,B.dhp)+'/'+B.dmax+(B.dblock?'  🛡'+B.dblock:'')+(B.poison?'  ☠'+B.poison:'')+(B.weak?'  Weak '+B.weak:''));
+ // intent, small
+ rr(36,112,252,104,14);ctx.fillStyle='rgba(20,8,40,.88)';ctx.fill();ctx.strokeStyle='#ff5470';ctx.lineWidth=2;ctx.stroke();
+ txt('⚠ DEALER INTENT',52,140,15,'#ff8fa8');txt(B.intent.kind+'  '+B.intent.val,52,174,28,'#fff');
+ txt(hasRelic(14)?'then: '+B.intent2.kind+' '+B.intent2.val:'then he plays YOUR cards',52,200,14,'#cbb8ff');
+ // player, small
+ bar(36,300,252,22,Math.max(0,G.hp),G.maxhp,'#39d98a','YOU ❤ '+Math.max(0,G.hp)+'/'+G.maxhp+(B.pblock?'  🛡'+B.pblock:''));
+ txt('🕯 Wax '+B.energy+'/3'+(B.combo?'   ✦ COMBO x'+B.combo:''),162,352,20,'#ffd24d','center');
+ txt('🂠 draw '+B.draw.length+'   discard '+B.discardPile.length+'   turn '+B.turn,162,378,14,'#cbb8ff','center');
+ // message banner: the threat, always visible
+ rr(260,372,760,44,12);ctx.fillStyle='rgba(20,8,40,.92)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#ffd24d';ctx.stroke();
+ txt(B.msg,640,401,19,'#fff','center');
+ txt('every card you throw away ↑ is dealt into his hand',640,442,16,'#ffb3c2','center');
  // hand
  const n=B.hand.length,hw=142,gap=10,total=n*hw+(n-1)*gap,x0=640-total/2;
  B.hand.forEach((id,i)=>{const c=cardById(id),x=x0+i*(hw+gap),hov=mouse.x>x&&mouse.x<x+hw&&mouse.y>505&&mouse.y<505+200;
@@ -300,7 +314,7 @@ function drawBattle(){bg('#0e2a1e','#123d2a');
  btn(1020,520,220,54,B.feedMode?'✋ FEEDING… click a card':'🍽 FEED a card (F)',()=>{B.feedMode=!B.feedMode},B.feedMode?'#7a1030':'#2a1b4d');
  btn(1020,588,220,54,'END TURN (E) ▶',()=>endTurn(),'#7a1030');
  txt('unplayed cards → dealer',1130,664,13,'#ffb3c2','center');
- btn(40,520,180,44,'📖 Codex',()=>{screen='codex'});btn(40,576,180,44,'? How',()=>{screen='help'});}
+ txt('A accuse · F feed · E end · C codex',36,700,13,'#9f8fd0');}
 function drawDraft(){bg('#160b2e','#2a1b4d');header();
  txt('TABLE CLEARED!  +'+(B?B.rewardGold:0)+' gold',640,130,38,'#7ed957','center');
  txt('Draft 1 card into your deck — remember, he may end up holding it.',640,172,20,'#cbb8ff','center');
@@ -348,12 +362,13 @@ function drawHelp(){bg('#120826','#241243');
  'YOUR cards back at you. A hand full of unplayed bombs is a gift to the dealer.',
  'PLAY cards with Wax (🕯 3/turn). Click a card, or press 1-7.',
  'FEED (F, then click): throw a card away on purpose — +1 Wax, draw 1 — but he gets that card.',
+ 'ACCUSE (A, 1 Wax, once a turn): point at his hand and steal your strongest card back.',
  'Feed him weak cards. Starve him by playing everything. Exhaust cards vanish forever.',
  'COMBO: play 3 cards of one suit in a turn for bonus damage. Poison ticks. Block absorbs.',
  'Clear 24 tables across 4 parlours. Every 3rd table is a BOSS with a rule that bends the hook.',
  'Draft cards, buy relics, survive events. Beat THE HOUSE ITSELF at table 24 — then Endless.',
  'Keys: 1-7 play · F feed · E end turn · C codex · M map · Esc back'];
- lines.forEach((l,i)=>txt(l,640,180+i*42,20,i===0?'#ffd24d':'#fff','center'));
+ lines.forEach((l,i)=>txt(l,640,172+i*38,19,i===0?'#ffd24d':'#fff','center'));
  btn(520,620,240,52,'◀ Back',()=>{screen=B&&!B.over?'battle':G?'map':'title'});}
 function drawEnd(win){bg(win?'#0e2a1e':'#2e0b16',win?'#175c3a':'#4d0f22');
  txt(win?'👑 THE HOUSE FALLS!':'💀 DEALT OUT',640,150,58,win?'#ffd24d':'#ff5470','center','900');
@@ -387,7 +402,7 @@ cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect();mouse.x=(
 cv.addEventListener('click',()=>{for(let i=buttons.length-1;i>=0;i--){const b=buttons[i];
  if(mouse.x>b.x&&mouse.x<b.x+b.w&&mouse.y>b.y&&mouse.y<b.y+b.h){b.fn();break}}});
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();
- if(screen==='battle'&&B){if(k>='1'&&k<='7')playCard(+k-1);if(k==='f')B.feedMode=!B.feedMode;if(k==='e')endTurn()}
+ if(screen==='battle'&&B){if(k>='1'&&k<='7')playCard(+k-1);if(k==='f')B.feedMode=!B.feedMode;if(k==='e')endTurn();if(k==='a')accuse()}
  if(k==='c')screen='codex';if(k==='m'&&G)screen='map';
  if(k==='escape')screen=B&&!B.over?'battle':G?'map':'title';
  if(k===' '&&screen==='title')newRun(1);});
@@ -403,9 +418,9 @@ if(shot){seed=777;newRun(1);G.table=shot==='boss'?23:11;G.hp=54;G.gold=214;G.sco
  else if(shot==='codex'){screen='codex'}
  else{startBattle(shot==='boss'?23:11);B.dhp=shot==='boss'?168:74;B.dblock=12;B.poison=6;B.turn=4;B.energy=2;B.combo=1;
   B.hand=[19,58,77,96,14];B.borrowed=[0,40,80];B.intent={kind:'HEAVY',val:19};
-  B.msg='3 of YOUR cards sit in his hand — he plays them back next turn!';
-  // freeze the hook mid-flight: your unplayed bomb arcing up into his hand
-  flyers.push({x1:470,y1:540,x2:810,y2:240,t:.21,card:cardById(118),label:'DEALT TO DEALER',hold:true});
+  B.msg='He plays YOUR cards back next turn — accuse him, steal one back!';
+  // freeze the hook mid-flight: your thrown-away bomb arcing up into his hand
+  flyers.push({x1:315,y1:545,x2:500,y2:205,t:.22,card:cardById(118),label:'DEALT TO DEALER',hold:true});
   if(shot==='boss'){B.phase=2;B.hand=[119,99,79,59,39];B.borrowed=[5,25,45,65,85];B.energy=3;B.combo=2;
    B.msg='PHASE II — the House holds 5 of YOUR cards and plays 3 back!';}}}
 draw();
