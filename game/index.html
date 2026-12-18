@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Dealt to the Dealer</title>
+<style>html,body{margin:0;background:#0b0714;height:100%;overflow:hidden}canvas{display:block;margin:0 auto;cursor:pointer}</style>
+</head><body><canvas id="c" width="1280" height="720"></canvas>
+<script>
+"use strict";
+// DEALT TO THE DEALER — every card you throw away is dealt into the dealer's hand.
+// A 24-table card campaign: 120 cards in 6 suits, 8 bosses, 24 relics, 4 parlours.
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=1280,H=720;let mouse={x:0,y:0},buttons=[],screen='title',frame=0,shake=0;
+let seed=(+new URLSearchParams(location.search).get('seed')||20261218)>>>0;
+function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+function ri(a,b){return a+Math.floor(rnd()*(b-a+1))}
+function pick(a){return a[Math.floor(rnd()*a.length)]}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+
+// ---------- content: 6 suits x 20 cards = 120 cards ----------
+const SUITS=[
+ {name:'Ember',icon:'🔥',col:'#ff7a45',dark:'#5a1e0e',cards:['Spark','Cinder Jab','Kindled Edge','Ash Veil','Flare','Coal Heart','Wildfire','Ember Waltz','Pyre','Soot Saint','Backdraft','Furnace Kiss','Charcoal Shield','Phoenix Note','Magma Lash','Crematorium','Starfire','Inferno Waltz','Last Lantern','Sun in a Sleeve']},
+ {name:'Tide',icon:'🌊',col:'#4fc3e8',dark:'#0e3550',cards:['Ripple','Cold Splash','Undertow','Salt Ward','Breaker','Deep Breath','Maelstrom','Moon Tide','Drowned Bell','Pearl Guard','Riptide','Storm Surge','Abyssal Note','Glass Ocean','Whirlpool','Leviathan','Floodgate','Sirens Ledger','Ninth Wave','Sea in a Sleeve']},
+ {name:'Thorn',icon:'🌿',col:'#7ed957',dark:'#173d12',cards:['Prick','Bramble','Root Snare','Bark Skin','Thorn Fan','Sap','Overgrowth','Venom Rose','Hedge Maze','Old Oak','Barbed Psalm','Poison Ivy','Canopy','Thorn Crown','Strangler Fig','Nightshade','Forest Heart','Gardens Revenge','Elder Tree','Spring in a Sleeve']},
+ {name:'Coin',icon:'🪙',col:'#ffd24d',dark:'#54400a',cards:['Penny Flick','Loaded Coin','Tip Jar','Gilded Guard','Jackpot','Debt Collector','Golden Hand','Vault Key','Interest','Bribe','Mint Press','Counterfeit','Treasure Map','Kings Ransom','Dividend','Golden Parachute','Midas Touch','Vault Heart','Fortune','Empire in a Sleeve']},
+ {name:'Moon',icon:'🌙',col:'#b79cff',dark:'#2c1c5a',cards:['Pale Glance','Dream Slip','Eclipse','Night Ward','Lunar Pull','Sleepwalker','Star Chart','Void Kiss','Astral Step','Prophecy','Gravity Well','Comet','Black Hole','Time Dilation','Nebula','Supernova','Event Horizon','Galaxy Note','Infinity','Night in a Sleeve']},
+ {name:'Bone',icon:'🦴',col:'#f2ead8',dark:'#4a4234',cards:['Knuckle','Rattle','Grave Dirt','Rib Cage','Marrow','Skeleton Key','Death Rattle','Tombstone','Soul Tax','Requiem','Bone Saw','Crypt Door','Ancestors','Danse Macabre','Lich Note','Ossuary','Final Bell','Undertaker','Resurrection','Death in a Sleeve']}];
+const KINDS=['strike','guard','strike','draw','poison','guard','multi','energy','heal','weaken','strike','guard','draw','poison','multi','energy','heal','weaken','strike','exhaust'];
+const CARDS=[];
+SUITS.forEach((s,si)=>s.cards.forEach((nm,i)=>{
+  const tier=i<7?0:i<14?1:2, kind=KINDS[i];
+  const cost=kind==='exhaust'?3:(i%5===4?2:i%3===2?1:(tier===2?2:1));
+  const pow=4+i+(tier*3);
+  let text='';
+  if(kind==='strike')text='Deal '+pow+' damage.';
+  if(kind==='guard')text='Gain '+(pow+3)+' Block.';
+  if(kind==='draw')text='Deal '+Math.ceil(pow/2)+'. Draw '+(tier+1)+'.';
+  if(kind==='poison')text='Apply '+(3+tier*2+i%3)+' Poison.';
+  if(kind==='multi')text='Deal '+Math.ceil(pow/2)+' damage '+(2+tier)+' times.';
+  if(kind==='energy')text='Gain '+(pow-2)+' Block. +1 Wax.';
+  if(kind==='heal')text='Heal '+(4+tier*3)+'. Gain '+pow+' Block.';
+  if(kind==='weaken')text='Deal '+Math.ceil(pow/2)+'. Dealer Weak '+(2+tier)+'.';
+  if(kind==='exhaust')text='Deal '+(pow+16)+' damage. Exhaust.';
+  CARDS.push({id:si*20+i,name:nm,suit:si,kind,cost,pow,tier,text,rarity:tier===2?'RARE':tier===1?'UNCOMMON':'COMMON'});
+}));
+// ---------- 24 tables, 8 bosses, 4 parlours ----------
+const PARLOURS=['The Velvet Cellar','The Drowned Casino','The Thorn Conservatory','The Last Parlour'];
+const DEALERS=['Pip the Quick','Madame Sable','Old Fenwick','Sister Roulette','The Croupier','Baron Bluff','Miss Undertow','Father Faro','The Auditor','Widow Chance','Captain Keno','Doctor Odds','The Librarian','Saint Blackjack','Mother Baccarat','The Undertaker'];
+const BOSSES=[
+ {name:'THE HOUSE CAT',rule:'Steals a card from your hand every 3rd turn.',hp:150,atk:13},
+ {name:'MADAME ZERO',rule:'Your first card each turn costs +1 Wax.',hp:175,atk:15},
+ {name:'THE COLLECTOR',rule:'Borrowed cards hit twice as hard.',hp:200,atk:16},
+ {name:'KING OF DISCARDS',rule:'Every discard heals him 3.',hp:230,atk:18},
+ {name:'THE MIRROR DEALER',rule:'Copies your strongest card each turn.',hp:260,atk:19},
+ {name:'LADY ENTROPY',rule:'Shuffles your hand costs every turn.',hp:290,atk:21},
+ {name:'THE FINAL CROUPIER',rule:'Plays 3 borrowed cards a turn.',hp:330,atk:23},
+ {name:'THE HOUSE ITSELF',rule:'All rules. The house always collects.',hp:400,atk:26}];
+const TABLES=[];let di=0;
+for(let t=0;t<24;t++){const boss=t%3===2;TABLES.push({n:t+1,parlour:Math.floor(t/6),boss:boss?BOSSES[t/3|0]:null,
+ name:boss?BOSSES[t/3|0].name:DEALERS[di++%16],kind:t%6===4?'shop':t%6===5?'event':'battle',
+ x:150+(t%6)*195,y:170+Math.floor(t/6)*118+(t%2?26:-8)});}
+const RELICS=['Brass Knuckle','Velvet Glove','Loaded Die','Silver Mirror','Pocket Watch','Thorn Brooch','Coin Purse','Moon Pearl','Bone Dice','Ember Ring','Tide Flask','Gilded Mask','Iron Fan','Lucky Scar','Dealers Eye','Wax Seal','Ghost Chip','Serpent Cuff','Star Compass','Coffin Nail','Phoenix Feather','Vault Key','Dream Catcher','House Key']
+ .map((n,i)=>({name:n,desc:['+2 damage on Strikes','First Guard each turn +6 Block','Start battles +1 Wax','Reflect 3 damage when hit','Draw +1 on turn 1','Poison ticks +2','+25% gold','Heal 4 after each table','Borrowed cards -3 damage','Ember cards +3 damage','Tide cards draw on play','Bosses deal -2 damage','Block does not expire turn 1','Start +10 max HP','See 2 intents ahead','Feed gives +1 extra Wax','Exhaust cards return once','Weak lasts +1 turn','Rare drafts twice as often','Heal 2 when you Feed','Revive once at 20 HP','Shop prices -25%','Combo threshold is 2','The House deals -4 damage'][i],key:i}));
+const EVENTS=[
+ ['The Whispering Shoe','A shoe full of cards whispers your name.','Take a Rare card, lose 6 HP','Leave it whispering'],
+ ['A Stranger Bets','He bets his coat you will flinch.','Bet 40 gold: win 90 or lose it','Walk away'],
+ ['The Torn Card','Half a card flutters. It wants its other half.','Mend it: gain a card, heal 8','Burn it: +30 gold'],
+ ['Midnight Buffet','Cold cuts. Colder cards.','Eat: heal 14','Pocket the silver: +45 gold'],
+ ['The Confessional','Tell the dealer your worst discard.','Confess: remove a card','Lie: gain a Relic, lose 8 HP'],
+ ['A Locked Drawer','Something shuffles inside.','Force it: gain a Relic','Knock politely: heal 10'],
+ ['The Rival','She shows you her hand. All of it.','Study: upgrade a card','Taunt: +50 gold, next dealer +20 HP'],
+ ['Flooded Vault','Coins glint under black water.','Dive: +80 gold, lose 10 HP','Fish safely: +35 gold'],
+ ['The Gardener','He prunes decks, not hedges.','Prune: remove 2 cards','Take a cutting: gain a Thorn card'],
+ ['A Child Dealer','She deals faster than sight.','Play her: win a Rare or lose 12 HP','Tip her: -20 gold, heal 12'],
+ ['The Mirror Room','Every reflection holds different cards.','Step in: copy a card in your deck','Shatter: +60 gold'],
+ ['Last Train','It leaves when the deck runs out.','Board: heal full, skip a table','Stay: gain a Relic']];
+const ACHIEVEMENTS=['First Blood','Table Sweeper','Boss Breaker','Card Shark','High Roller','Poisoner','Untouchable','Comeback','Combo x3','Combo x5','Feed the Dealer','Starve the Dealer','Rich','Relic Hunter','Deck of 20','Deck of 30','Flawless Table','One HP Wonder','House Rules','Parlour Clear','All Parlours','The House Falls','Endless Night','Legend'];
+const DIFFS=[{name:'Story',hp:.8,atk:.8,gold:1},{name:'Parlour',hp:1,atk:1,gold:1.2},{name:'High Stakes',hp:1.25,atk:1.2,gold:1.5},{name:'The House',hp:1.5,atk:1.45,gold:2}];
+const INTENTS=['STRIKE','HEAVY','GUARD','POISON','STEAL','BUFF','DRAIN','SUMMON'];
+
+// ---------- run state ----------
+let G=null;
+function newRun(diff){seed=(Date.now()%2147483647)>>>0;
+ G={diff:diff||1,table:0,hp:70,maxhp:70,gold:60,score:0,deck:[],relics:[],ach:[],cleared:0,ng:0,endless:false,log:[]};
+ [0,0,1,20,20,21,40,40,41,60,61,80].forEach(id=>G.deck.push(id));
+ if(G.relics.includes(13))G.maxhp+=10;
+ screen='map';}
+function hasRelic(k){return G&&G.relics.includes(k)}
+function unlock(a){if(G&&!G.ach.includes(a)){G.ach.push(a);toast('🏆 '+a)}}
+let toasts=[];function toast(t){toasts.push({t,life:150})}
+let particles=[],flyers=[];
+function burst(x,y,col,n){for(let i=0;i<(n||18);i++)particles.push({x,y,vx:(rnd()-.5)*7,vy:-rnd()*6-1,life:40+rnd()*30,col,r:2+rnd()*3})}
+function fly(x1,y1,x2,y2,card,label){flyers.push({x1,y1,x2,y2,t:0,card,label})}
+
+// ---------- battle ----------
+let B=null;
+function startBattle(tableIdx){
+ const tb=TABLES[tableIdx],d=DIFFS[G.diff];
+ const baseHp=tb.boss?tb.boss.hp:52+tableIdx*7;
+ const baseAtk=tb.boss?tb.boss.atk:7+Math.floor(tableIdx*0.8);
+ B={tb,turn:1,php:G.hp,pblock:0,energy:3,hand:[],draw:shuffle(G.deck.slice()),discardPile:[],exhausted:[],
+    dhp:Math.round(baseHp*d.hp*(G.endless?1+G.cleared*.04:1)),dmax:Math.round(baseHp*d.hp),dblock:0,poison:0,weak:0,
+    atk:Math.round(baseAtk*d.atk),borrowed:[],intent:null,intent2:null,playedThisTurn:0,suitCount:{},combo:0,
+    feedMode:false,msg:'Your move. Unplayed cards are dealt to the dealer!',over:false,phase:1,stolen:0,fed:0,starved:0};
+ if(hasRelic(2))B.energy+=1;
+ rollIntent();drawCards(5+(hasRelic(4)?1:0));screen='battle';
+}
+function rollIntent(){const pool=B.tb.boss?INTENTS:INTENTS.slice(0,6);
+ B.intent={kind:pick(pool),val:B.atk+ri(-2,4)};B.intent2={kind:pick(pool),val:B.atk+ri(-2,4)};}
+function drawCards(n){for(let i=0;i<n;i++){if(!B.draw.length){B.draw=shuffle(B.discardPile);B.discardPile=[];if(!B.draw.length)break}
+ B.hand.push(B.draw.pop())}}
+function damageDealer(n){let v=n;if(hasRelic(0))v+=0;const absorbed=Math.min(B.dblock,v);B.dblock-=absorbed;v-=absorbed;B.dhp-=v;
+ burst(940,250,'#ffd24d',14);shake=Math.max(shake,4);
+ if(B.tb.boss&&B.dhp<B.dmax*.5&&B.phase===1){B.phase=2;B.atk+=3;toast('⚠ '+B.tb.name+' enters PHASE II');burst(940,250,'#ff5470',40)}
+ if(B.dhp<=0)winBattle();}
+function damagePlayer(n,src){let v=Math.max(0,n-(hasRelic(23)&&B.tb.boss?4:0)-(hasRelic(11)&&B.tb.boss?2:0));
+ const absorbed=Math.min(B.pblock,v);B.pblock-=absorbed;v-=absorbed;G.hp-=v;B.php=G.hp;shake=Math.max(shake,6);
+ burst(300,300,'#ff5470',14);if(hasRelic(3)&&v>0)B.dhp-=3;
+ if(G.hp<=0){if(hasRelic(20)&&!B.revived){B.revived=true;G.hp=20;B.php=20;toast('🪶 Phoenix Feather! You rise at 20 HP')}else loseRun(src)}}
+function cardById(id){return CARDS[id]}
+function playCard(idx){
+ if(B.over||idx>=B.hand.length)return;const c=cardById(B.hand[idx]);
+ let cost=(B.costMod&&B.costMod[c.id]!==undefined)?B.costMod[c.id]:c.cost;
+ if(B.tb.boss&&B.tb.name==='MADAME ZERO'&&B.playedThisTurn===0)cost+=1;
+ if(B.energy<cost){B.msg='Not enough Wax for '+c.name+'. FEED a card or end turn.';return}
+ B.energy-=cost;B.hand.splice(idx,1);B.playedThisTurn++;
+ B.suitCount[c.suit]=(B.suitCount[c.suit]||0)+1;
+ const comboAt=hasRelic(22)?2:3;
+ if(B.suitCount[c.suit]===comboAt){B.combo++;const bonus=6*B.combo;damageDealer(bonus);B.msg='✦ '+SUITS[c.suit].name+' COMBO x'+B.combo+'! +'+bonus+' damage';unlock('Combo x3');if(B.combo>=2)unlock('Combo x5')}
+ let pow=c.pow+(c.suit===0&&hasRelic(9)?3:0)+(c.kind==='strike'&&hasRelic(0)?2:0);
+ if(c.kind==='strike')damageDealer(pow);
+ if(c.kind==='guard')B.pblock+=pow+3+(B.playedThisTurn===1&&hasRelic(1)?6:0);
+ if(c.kind==='draw'){damageDealer(Math.ceil(pow/2));drawCards(c.tier+1)}
+ if(c.kind==='poison'){B.poison+=3+c.tier*2+(c.id%3);unlock('Poisoner')}
+ if(c.kind==='multi')for(let i=0;i<2+c.tier;i++)damageDealer(Math.ceil(pow/2));
+ if(c.kind==='energy'){B.pblock+=pow-2;B.energy+=1}
+ if(c.kind==='heal'){G.hp=Math.min(G.maxhp,G.hp+4+c.tier*3);B.php=G.hp;B.pblock+=pow}
+ if(c.kind==='weaken'){damageDealer(Math.ceil(pow/2));B.weak+=2+c.tier+(hasRelic(17)?1:0)}
+ if(c.kind==='exhaust')damageDealer(pow+16);
+ if(c.suit===1&&hasRelic(10))drawCards(1);
+ fly(240+idx*150,560,940,250,c,'PLAYED');
+ if(c.kind==='exhaust'&&!(hasRelic(16)&&!B.exhaustReturned)){B.exhausted.push(c.id);if(hasRelic(16))B.exhaustReturned=true}
+ else if(c.kind!=='exhaust')B.discardPile.push(c.id);
+ G.score+=pow;if(B.dhp>0)B.msg='Played '+c.name+'. '+(B.hand.length?B.hand.length+' cards still in hand — unplayed ones feed the dealer.':'Hand empty. The dealer starves!');
+}
+function feedCard(idx){ // THE HOOK, voluntary: throw a card away, it is dealt to the dealer
+ if(B.over||idx>=B.hand.length)return;const c=cardById(B.hand[idx]);B.hand.splice(idx,1);
+ B.borrowed.push(c.id);B.fed++;B.energy+=1+(hasRelic(15)?1:0);drawCards(1);
+ if(hasRelic(19))G.hp=Math.min(G.maxhp,G.hp+2);
+ fly(240+idx*150,560,640,200,c,'DEALT TO DEALER');
+ B.msg='You threw away '+c.name+' — it was dealt into the dealer\'s hand. +Wax, draw 1.';
+ unlock('Feed the Dealer');if(B.tb.boss&&B.tb.name==='KING OF DISCARDS')B.dhp=Math.min(B.dmax,B.dhp+3);
+}
+function endTurn(){
+ if(B.over)return;
+ // THE HOOK: every unplayed card is dealt face-up into the dealer's hand
+ const left=B.hand.splice(0);left.forEach((id,i)=>{B.borrowed.push(id);fly(240+i*150,560,640,200,cardById(id),'DEALT TO DEALER')});
+ if(!left.length){B.starved++;unlock('Starve the Dealer');B.msg='You played everything. The dealer gets nothing.'}
+ else B.msg=left.length+' unplayed card'+(left.length>1?'s':'')+' dealt into the dealer\'s hand!';
+ if(B.tb.boss&&(B.tb.name==='KING OF DISCARDS'||B.tb.name==='THE HOUSE ITSELF'))B.dhp=Math.min(B.dmax,B.dhp+3*left.length);
+ setTimeout(dealerTurn,650);
+}
+function dealerTurn(){
+ if(!B||B.over)return;
+ if(B.poison>0){B.dhp-=B.poison+(hasRelic(5)?2:0);B.poison=Math.max(0,B.poison-1);if(B.dhp<=0)return winBattle()}
+ const it=B.intent;let val=Math.max(1,it.val-(B.weak>0?3:0));
+ if(it.kind==='STRIKE'||it.kind==='HEAVY')damagePlayer(it.kind==='HEAVY'?val+6:val,B.tb.name);
+ if(it.kind==='GUARD')B.dblock+=10+B.turn;
+ if(it.kind==='POISON'){damagePlayer(4,B.tb.name);G.hp-=3;B.php=G.hp}
+ if(it.kind==='STEAL'&&B.draw.length){B.borrowed.push(B.draw.pop());B.stolen++;B.msg=B.tb.name+' stole a card from your deck!'}
+ if(it.kind==='BUFF')B.atk+=2;
+ if(it.kind==='DRAIN'){damagePlayer(val,B.tb.name);B.dhp=Math.min(B.dmax,B.dhp+6)}
+ if(it.kind==='SUMMON')B.dblock+=8;
+ if(B.tb.boss&&B.tb.name==='THE HOUSE CAT'&&B.turn%3===0&&B.hand.length)B.borrowed.push(B.hand.pop());
+ if(B.tb.boss&&B.tb.name==='THE MIRROR DEALER'&&B.discardPile.length)B.borrowed.push(B.discardPile[B.discardPile.length-1]);
+ if(B.tb.boss&&(B.tb.name==='LADY ENTROPY'||B.tb.name==='THE HOUSE ITSELF')){B.costMod={};B.hand.forEach(id=>B.costMod[id]=ri(0,3));B.msg='Lady Entropy shuffles your card costs!'}
+ // dealer plays YOUR discarded cards back at you
+ let plays=B.tb.boss&&(B.tb.name==='THE FINAL CROUPIER'||B.tb.name==='THE HOUSE ITSELF')?3:2;
+ B.borrowed.sort((a,b)=>cardById(b).pow-cardById(a).pow);
+ while(plays-->0&&B.borrowed.length&&G.hp>0){const c=cardById(B.borrowed.shift());
+   let dmg=Math.max(1,Math.round(c.pow*.7)-(hasRelic(8)?3:0));
+   if(B.tb.boss&&B.tb.name==='THE COLLECTOR')dmg*=2;
+   B.msg='The dealer plays YOUR '+c.name+' back at you for '+dmg+'!';
+   fly(640,200,300,320,c,'YOUR CARD, HIS HAND');damagePlayer(dmg,B.tb.name);}
+ if(G.hp<=0)return;
+ B.turn++;B.energy=3+(hasRelic(2)?1:0);B.playedThisTurn=0;B.suitCount={};
+ if(!(hasRelic(12)&&B.turn===2))B.pblock=0;
+ if(B.weak>0)B.weak--;
+ rollIntent();drawCards(5);B.feedMode=false;
+}
+function winBattle(){if(B.over)return;B.over=true;G.cleared++;G.score+=200+(B.tb.boss?500:0);
+ const gold=Math.round((B.tb.boss?90:28+ri(0,18))*DIFFS[G.diff].gold*(hasRelic(6)?1.25:1));G.gold+=gold;
+ if(hasRelic(7))G.hp=Math.min(G.maxhp,G.hp+4);
+ unlock('First Blood');if(B.tb.boss)unlock('Boss Breaker');if(B.php>=G.maxhp)unlock('Flawless Table');
+ if(G.gold>=300)unlock('Rich');if(G.deck.length>=20)unlock('Deck of 20');if(G.deck.length>=30)unlock('Deck of 30');
+ B.rewardGold=gold;burst(940,250,'#7ed957',50);
+ setTimeout(()=>{if(B.tb.n===24&&!G.endless){screen='win';unlock('The House Falls')}else openDraft()},900);}
+let draft=[];
+function openDraft(){draft=[];for(let i=0;i<3;i++){let pool=CARDS.filter(c=>c.tier===(rnd()<.18+(hasRelic(18)?.18:0)?2:rnd()<.5?1:0));draft.push(pick(pool).id)}screen='draft'}
+function loseRun(src){if(screen==='lose')return;screen='lose';G.deathBy=src||'the dealer';try{localStorage.setItem('dttd-best',Math.max(G.score,+(localStorage.getItem('dttd-best')||0)))}catch(e){}}
+let shopItems=[],eventIdx=0;
+function openShop(){shopItems=[{t:'card',id:pick(CARDS).id,p:50},{t:'card',id:pick(CARDS.filter(c=>c.tier===2)).id,p:110},
+ {t:'relic',id:ri(0,23),p:130},{t:'heal',p:40},{t:'remove',p:60}];screen='shop'}
+function openEvent(){eventIdx=ri(0,EVENTS.length-1);screen='event'}
+
+// ---------- drawing helpers ----------
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function txt(s,x,y,size,col,align,weight){ctx.fillStyle=col||'#fff';ctx.font=(weight||'700')+' '+size+'px Georgia,serif';ctx.textAlign=align||'left';ctx.fillText(s,x,y)}
+function bg(c1,c2){const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,c1);g.addColorStop(1,c2);ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='rgba(255,255,255,.045)';for(let i=0;i<70;i++){const x=(i*173)%W,y=(i*97+frame*.12)%H;ctx.beginPath();ctx.arc(x,y,1.6,0,7);ctx.fill()}}
+function btn(x,y,w,h,label,fn,col){buttons.push({x,y,w,h,fn});const hov=mouse.x>x&&mouse.x<x+w&&mouse.y>y&&mouse.y<y+h;
+ rr(x,y,w,h,12);ctx.fillStyle=hov?'#ffd24d':(col||'#2a1b4d');ctx.fill();ctx.strokeStyle='#ffd24d';ctx.lineWidth=2;ctx.stroke();
+ txt(label,x+w/2,y+h/2+7,19,hov?'#241243':'#fff','center')}
+function drawCard(x,y,w,h,c,opts){opts=opts||{};const s=SUITS[c.suit];
+ ctx.save();if(opts.rot){ctx.translate(x+w/2,y+h/2);ctx.rotate(opts.rot);ctx.translate(-w/2,-h/2)}
+ rr(x,y,w,h,12);const g=ctx.createLinearGradient(x,y,x,y+h);g.addColorStop(0,'#fff8ea');g.addColorStop(1,'#e8dcc0');ctx.fillStyle=g;ctx.fill();
+ ctx.lineWidth=opts.glow?5:3;ctx.strokeStyle=opts.glow?'#ffd24d':s.col;ctx.stroke();
+ rr(x,y,w,34,12);ctx.fillStyle=s.dark;ctx.fill();ctx.fillRect(x,y+20,w,14);
+ txt(s.icon+' '+c.name,x+10,y+23,w>130?16:13,'#fff');
+ ctx.beginPath();ctx.arc(x+w-20,y+52,16,0,7);ctx.fillStyle='#ffd24d';ctx.fill();txt(c.cost,x+w-20,y+59,19,'#241243','center');
+ if(h>=150){txt(s.name.toUpperCase()+' · '+c.rarity,x+10,y+58,11,s.dark);
+ txt(s.icon,x+w/2,y+h/2+16,44,'#000','center');
+ wrap(c.text,x+10,y+h-52,w-20,14,'#33270f');}
+ else wrap(c.text,x+8,y+62,w-16,12,'#33270f');
+ if(opts.tag){rr(x+6,y+h-24,w-12,18,8);ctx.fillStyle='#c2183f';ctx.fill();txt(opts.tag,x+w/2,y+h-10,11,'#fff','center')}
+ ctx.restore();}
+function wrap(s,x,y,maxw,size,col){ctx.font='700 '+size+'px Georgia,serif';ctx.fillStyle=col;ctx.textAlign='left';
+ const words=s.split(' ');let line='',yy=y;for(const wd of words){if(ctx.measureText(line+wd).width>maxw){ctx.fillText(line,x,yy);yy+=size+3;line=''}line+=wd+' '}ctx.fillText(line,x,yy)}
+function bar(x,y,w,h,v,max,col,label){rr(x,y,w,h,8);ctx.fillStyle='#1a1030';ctx.fill();rr(x,y,w*clamp(v/max,0,1),h,8);ctx.fillStyle=col;ctx.fill();
+ txt(label,x+w/2,y+h-4,13,'#fff','center')}
+function header(){txt('🂡 DEALT TO THE DEALER',24,36,24,'#ffd24d');txt('every card you throw away is dealt into the dealer\'s hand',24,58,15,'#cbb8ff');
+ if(G){txt('❤ '+Math.max(0,G.hp)+'/'+G.maxhp+'   🪙 '+G.gold+'   🂠 deck '+G.deck.length+'   ✦ score '+G.score+'   table '+Math.min(24,G.table+1)+'/24',1256,36,17,'#fff','right');
+ txt('relics: '+(G.relics.length?G.relics.map(r=>RELICS[r].name).join(' · '):'none yet'),1256,58,12,'#9f8fd0','right')}}
+
+// ---------- screens ----------
+function drawTitle(){bg('#160b2e','#3d0f2e');
+ for(let i=0;i<7;i++)drawCard(120+i*150,430+Math.sin(frame/28+i)*10,132,186,CARDS[[19,39,59,79,99,119,9][i]],{rot:(i-3)*.07});
+ txt('DEALT TO THE DEALER',640,130,64,'#ffd24d','center','900');
+ txt('Every card you throw away is dealt into the dealer\'s hand.',640,182,30,'#fff','center');
+ txt('Play it, feed it, or watch him play it back at you.  24 tables · 120 cards · 8 bosses',640,224,20,'#cbb8ff','center');
+ DIFFS.forEach((d,i)=>btn(340+i*160,268,146,52,d.name,()=>newRun(i)));
+ btn(490,345,300,56,'▶  PLAY — Parlour',()=>newRun(1),'#7a1030');
+ btn(340,345,130,56,'📖 Codex',()=>{screen='codex'});
+ btn(810,345,130,56,'? How',()=>{screen='help'});
+ txt('Click cards to play · F then click = FEED (throw away for Wax, dealer gets it) · E = end turn · 1-7 play',640,700,16,'#9f8fd0','center');}
+function drawMap(){bg('#120826','#241243');header();
+ txt('THE PARLOUR MAP — choose your next table',640,100,30,'#fff','center');
+ PARLOURS.forEach((p,i)=>{const w=p.toUpperCase().split(' ');txt(w.slice(0,-1).join(' '),18,196+i*118,13,'#ffd24d');txt(w[w.length-1],18,214+i*118,13,'#ffd24d')});
+ ctx.strokeStyle='rgba(255,210,77,.35)';ctx.lineWidth=3;ctx.beginPath();
+ TABLES.forEach((t,i)=>{if(i===0)ctx.moveTo(t.x,t.y);else ctx.lineTo(t.x,t.y)});ctx.stroke();
+ TABLES.forEach((t,i)=>{const done=i<G.table,cur=i===G.table;
+  ctx.beginPath();ctx.arc(t.x,t.y,t.boss?34:26,0,7);
+  ctx.fillStyle=done?'#2e7d4f':cur?'#ffd24d':t.boss?'#7a1030':'#2a1b4d';ctx.fill();
+  ctx.lineWidth=cur?5:2;ctx.strokeStyle='#fff';ctx.stroke();
+  txt(t.boss?'👑':t.kind==='shop'?'🛒':t.kind==='event'?'❓':'🂡',t.x,t.y+8,24,'#fff','center');
+  txt(t.n,t.x,t.y+(t.boss?52:44),13,cur?'#ffd24d':'#cbb8ff','center');
+  if(cur)buttons.push({x:t.x-40,y:t.y-40,w:80,h:80,fn:()=>enterTable(i)});});
+ const t=TABLES[G.table];
+ txt('Next: Table '+t.n+' — '+t.name+(t.boss?'  ·  BOSS: '+t.boss.rule:t.kind==='shop'?'  ·  a shop':t.kind==='event'?'  ·  something strange':'  ·  a dealer waits'),640,668,20,'#fff','center');
+ btn(520,682,240,34,'▶ ENTER TABLE '+t.n,()=>enterTable(G.table),'#7a1030');}
+function enterTable(i){const t=TABLES[i];if(t.kind==='shop')openShop();else if(t.kind==='event')openEvent();else startBattle(i)}
+function advance(){G.table++;if(G.table>=24){if(G.endless){G.table=0;G.cleared=0}else{screen='win';return}}screen='map'}
+function drawBattle(){bg('#0e2a1e','#123d2a');
+ // felt table
+ ctx.beginPath();ctx.ellipse(640,390,590,300,0,0,7);ctx.fillStyle='#175c3a';ctx.fill();ctx.lineWidth=14;ctx.strokeStyle='#5a3a1a';ctx.stroke();
+ ctx.beginPath();ctx.ellipse(640,390,520,245,0,0,7);ctx.strokeStyle='rgba(255,210,77,.25)';ctx.lineWidth=3;ctx.stroke();
+ header();
+ txt('TABLE '+B.tb.n+'/24 · '+PARLOURS[B.tb.parlour]+(B.tb.boss?' · 👑 BOSS PHASE '+B.phase:''),640,92,19,'#ffd24d','center');
+ // dealer portrait + borrowed hand (YOUR cards in HIS hand, face up centre-table)
+ const dx=1055,dy=265;ctx.beginPath();ctx.arc(dx,dy,68,0,7);ctx.fillStyle=B.tb.boss?'#7a1030':'#2a1b4d';ctx.fill();ctx.lineWidth=4;ctx.strokeStyle='#ffd24d';ctx.stroke();
+ txt(B.tb.boss?'👑':'🎩',dx,dy+20,58,'#fff','center');
+ txt(B.tb.name,dx,dy+96,19,'#fff','center');if(B.tb.boss)wrap(B.tb.boss.rule,dx-105,dy+118,210,13,'#ffb3c2');
+ bar(dx-125,dy+150,250,22,Math.max(0,B.dhp),B.dmax,'#e83e6b','DEALER ❤ '+Math.max(0,B.dhp)+'/'+B.dmax+(B.dblock?'  🛡'+B.dblock:'')+(B.poison?'  ☠'+B.poison:'')+(B.weak?'  Weak '+B.weak:''));
+ rr(408,104,464,30,10);ctx.fillStyle='#7a1030';ctx.fill();ctx.strokeStyle='#ffb3c2';ctx.stroke();
+ txt('🂠 DEALER\'S HAND — your thrown-away cards',640,125,16,'#fff','center');
+ if(!B.borrowed.length)txt('(empty — you starved him!)',640,168,16,'#9fe8bb','center');
+ B.borrowed.slice(0,5).forEach((id,i)=>drawCard(420+i*92,140,86,122,cardById(id),{tag:'YOURS!'}));
+ if(B.borrowed.length>5)txt('+'+(B.borrowed.length-5)+' more in his hand',640,282,15,'#ffb3c2','center');
+ // intent
+ rr(60,120,300,118,14);ctx.fillStyle='rgba(20,8,40,.88)';ctx.fill();ctx.strokeStyle='#ff5470';ctx.lineWidth=2;ctx.stroke();
+ txt('⚠ DEALER INTENT',76,148,16,'#ff8fa8');txt(B.intent.kind+'  '+B.intent.val,76,182,30,'#fff');
+ txt(hasRelic(14)?'then: '+B.intent2.kind+' '+B.intent2.val:'he plays up to 2 of YOUR cards',76,212,14,'#cbb8ff');
+ // player
+ txt('YOU',150,300,22,'#fff','center');txt('🧑‍🎤',150,352,56,'#fff','center');
+ bar(40,368,230,22,Math.max(0,G.hp),G.maxhp,'#39d98a','YOU ❤ '+Math.max(0,G.hp)+'/'+G.maxhp+(B.pblock?'  🛡'+B.pblock:''));
+ txt('🕯 Wax '+B.energy+'/3'+(B.combo?'   ✦ COMBO x'+B.combo:''),150,424,20,'#ffd24d','center');
+ txt('🂠 draw '+B.draw.length+'   discard '+B.discardPile.length+'   turn '+B.turn,150,452,14,'#cbb8ff','center');
+ // message banner: the hook, always visible
+ rr(300,452,680,40,12);ctx.fillStyle='rgba(20,8,40,.9)';ctx.fill();ctx.strokeStyle='#ffd24d';ctx.stroke();
+ txt(B.msg,640,478,16,'#fff','center');
+ // hand
+ const n=B.hand.length,hw=142,gap=10,total=n*hw+(n-1)*gap,x0=640-total/2;
+ B.hand.forEach((id,i)=>{const c=cardById(id),x=x0+i*(hw+gap),hov=mouse.x>x&&mouse.x<x+hw&&mouse.y>505&&mouse.y<505+200;
+  drawCard(x,hov?478:505,hw,200,c,{glow:B.feedMode||hov,tag:B.feedMode?'FEED → DEALER':null});
+  buttons.push({x,y:478,w:hw,h:227,fn:()=>B.feedMode?feedCard(i):playCard(i)});});
+ btn(1020,520,220,54,B.feedMode?'✋ FEEDING… click a card':'🍽 FEED a card (F)',()=>{B.feedMode=!B.feedMode},B.feedMode?'#7a1030':'#2a1b4d');
+ btn(1020,588,220,54,'END TURN (E) ▶',()=>endTurn(),'#7a1030');
+ txt('unplayed cards → dealer',1130,664,13,'#ffb3c2','center');
+ btn(40,520,180,44,'📖 Codex',()=>{screen='codex'});btn(40,576,180,44,'? How',()=>{screen='help'});}
+function drawDraft(){bg('#160b2e','#2a1b4d');header();
+ txt('TABLE CLEARED!  +'+(B?B.rewardGold:0)+' gold',640,130,38,'#7ed957','center');
+ txt('Draft 1 card into your deck — remember, he may end up holding it.',640,172,20,'#cbb8ff','center');
+ draft.forEach((id,i)=>{drawCard(300+i*240,220,200,282,cardById(id),{glow:true});
+  buttons.push({x:300+i*240,y:220,w:200,h:282,fn:()=>{G.deck.push(id);toast('Drafted '+cardById(id).name);advance()}});});
+ btn(520,545,240,50,'Skip (+25 gold)',()=>{G.gold+=25;advance()});}
+function drawShop(){bg('#241243','#3d2a0f');header();txt('🛒 THE CARD SHOP',640,120,36,'#ffd24d','center');
+ shopItems.forEach((it,i)=>{const x=120+i*215,y=200,price=Math.round(it.p*(hasRelic(21)?.75:1));
+  rr(x,y,195,270,14);ctx.fillStyle='#fff8ea';ctx.fill();ctx.strokeStyle='#ffd24d';ctx.lineWidth=3;ctx.stroke();
+  if(it.t==='card')drawCard(x+18,y+14,160,226,cardById(it.id));
+  else txt(it.t==='relic'?'✦ '+RELICS[it.id].name:it.t==='heal'?'❤ Heal 25':'🗑 Remove a card',x+97,y+90,18,'#33270f','center');
+  if(it.t==='relic')wrap(RELICS[it.id].desc,x+16,y+120,165,15,'#33270f');
+  btn(x+22,y+285,150,44,'🪙 '+price,()=>{if(G.gold<price||it.sold)return;G.gold-=price;it.sold=true;
+   if(it.t==='card')G.deck.push(it.id);if(it.t==='relic'&&!G.relics.includes(it.id)){G.relics.push(it.id);unlock('Relic Hunter')}
+   if(it.t==='heal')G.hp=Math.min(G.maxhp,G.hp+25);if(it.t==='remove'&&G.deck.length>5)G.deck.splice(ri(0,G.deck.length-1),1);});});
+ btn(520,600,240,52,'Leave shop ▶',()=>advance(),'#7a1030');}
+function drawEvent(){bg('#0f2438','#241243');header();const e=EVENTS[eventIdx];
+ txt('❓ '+e[0],640,170,40,'#ffd24d','center');txt(e[1],640,230,22,'#fff','center');
+ btn(240,320,360,70,e[2],()=>{resolveEvent(true)});btn(680,320,360,70,e[3],()=>{resolveEvent(false)});}
+function resolveEvent(a){const i=eventIdx;
+ if(a){if(i===0){G.deck.push(pick(CARDS.filter(c=>c.tier===2)).id);G.hp-=6}if(i===1)G.gold+=rnd()<.5?90:-40;
+  if(i===2){G.deck.push(pick(CARDS).id);G.hp=Math.min(G.maxhp,G.hp+8)}if(i===3)G.hp=Math.min(G.maxhp,G.hp+14);
+  if(i===4&&G.deck.length>5)G.deck.splice(ri(0,G.deck.length-1),1);if(i===5)gainRelic();
+  if(i===6)toast('A card hums with new power (+score)'),G.score+=150;if(i===7){G.gold+=80;G.hp-=10}
+  if(i===8){G.deck.splice(0,2)}if(i===9){if(rnd()<.5)G.deck.push(pick(CARDS.filter(c=>c.tier===2)).id);else G.hp-=12}
+  if(i===10)G.deck.push(pick(G.deck));if(i===11){G.hp=G.maxhp;G.table++}}
+ else{G.gold+=30;if(i===3)G.gold+=15;if(i===5)G.hp=Math.min(G.maxhp,G.hp+10);if(i===11)gainRelic()}
+ if(G.hp<=0)return loseRun('a strange table');advance();}
+function gainRelic(){const r=ri(0,23);if(!G.relics.includes(r)){G.relics.push(r);toast('✦ Relic: '+RELICS[r].name);unlock('Relic Hunter')}}
+function drawCodex(){bg('#120826','#1c0f38');header();
+ txt('📖 CODEX — 120 cards · 6 suits · 24 relics · 8 bosses',640,96,28,'#ffd24d','center');
+ SUITS.forEach((s,si)=>{txt(s.icon+' '+s.name,60,140+si*72,19,s.col);
+  for(let i=0;i<20;i++){const c=CARDS[si*20+i],x=190+i*52;
+   rr(x,112+si*72,46,62,7);ctx.fillStyle=c.tier===2?'#ffd24d':'#fff8ea';ctx.fill();ctx.strokeStyle=s.col;ctx.stroke();
+   txt(c.cost,x+23,140+si*72,17,'#241243','center');txt(c.pow,x+23,162+si*72,13,s.dark,'center');}});
+ txt('RELICS: '+RELICS.slice(0,12).map(r=>r.name).join(' · '),640,588,13,'#cbb8ff','center');
+ txt(RELICS.slice(12).map(r=>r.name).join(' · '),640,608,13,'#cbb8ff','center');
+ txt('BOSSES: '+BOSSES.map(b=>b.name).join(' · '),640,632,12,'#ffb3c2','center');
+ txt('ACHIEVEMENTS '+((G?G.ach.length:0))+'/24: '+ACHIEVEMENTS.slice(0,12).join(' · '),640,654,11,'#9f8fd0','center');
+ btn(520,668,240,40,'◀ Back',()=>{screen=B&&!B.over?'battle':G?'map':'title'});}
+function drawHelp(){bg('#120826','#241243');
+ txt('HOW TO PLAY',640,110,42,'#ffd24d','center');
+ const lines=['THE HOOK: every card you throw away is dealt into the dealer\'s hand — face up, on the table.',
+ 'At END TURN, every unplayed card flies across the table into his hand. He then plays up to 2 of',
+ 'YOUR cards back at you. A hand full of unplayed bombs is a gift to the dealer.',
+ 'PLAY cards with Wax (🕯 3/turn). Click a card, or press 1-7.',
+ 'FEED (F, then click): throw a card away on purpose — +1 Wax, draw 1 — but he gets that card.',
+ 'Feed him weak cards. Starve him by playing everything. Exhaust cards vanish forever.',
+ 'COMBO: play 3 cards of one suit in a turn for bonus damage. Poison ticks. Block absorbs.',
+ 'Clear 24 tables across 4 parlours. Every 3rd table is a BOSS with a rule that bends the hook.',
+ 'Draft cards, buy relics, survive events. Beat THE HOUSE ITSELF at table 24 — then Endless.',
+ 'Keys: 1-7 play · F feed · E end turn · C codex · M map · Esc back'];
+ lines.forEach((l,i)=>txt(l,640,180+i*42,20,i===0?'#ffd24d':'#fff','center'));
+ btn(520,620,240,52,'◀ Back',()=>{screen=B&&!B.over?'battle':G?'map':'title'});}
+function drawEnd(win){bg(win?'#0e2a1e':'#2e0b16',win?'#175c3a':'#4d0f22');
+ txt(win?'👑 THE HOUSE FALLS!':'💀 DEALT OUT',640,150,58,win?'#ffd24d':'#ff5470','center','900');
+ txt(win?'You beat all 24 tables. The dealer applauds — with your own cards.':'Killed by '+(G.deathBy||'the dealer')+' at table '+(G.table+1)+'. He keeps your cards.',640,210,22,'#fff','center');
+ txt('Score '+G.score+' · Tables cleared '+G.cleared+'/24 · Deck '+G.deck.length+' cards · Relics '+G.relics.length+'/24 · Achievements '+G.ach.length+'/24',640,270,20,'#cbb8ff','center');
+ G.deck.slice(0,10).forEach((id,i)=>drawCard(90+i*112,330,100,142,cardById(id),{rot:(i-4)*.04}));
+ if(win)btn(330,540,280,56,'♾ ENDLESS NIGHT',()=>{G.endless=true;G.table=0;G.hp=G.maxhp;unlock('Endless Night');screen='map'},'#7a1030');
+ btn(win?670:500,540,280,56,'↻ NEW RUN',()=>{screen='title'},'#2a1b4d');}
+
+// ---------- main loop / input ----------
+function draw(){buttons=[];frame++;ctx.save();
+ if(shake>0){ctx.translate((rnd()-.5)*shake,(rnd()-.5)*shake);shake*=.85;if(shake<.3)shake=0}
+ if(screen==='title')drawTitle();else if(screen==='map')drawMap();else if(screen==='battle')drawBattle();
+ else if(screen==='draft')drawDraft();else if(screen==='shop')drawShop();else if(screen==='event')drawEvent();
+ else if(screen==='codex')drawCodex();else if(screen==='help')drawHelp();
+ else if(screen==='win')drawEnd(true);else if(screen==='lose')drawEnd(false);
+ // flying cards: the hook made visible
+ flyers=flyers.filter(f=>f.t<1);flyers.forEach(f=>{f.t+=.035;const t=f.t,e=1-Math.pow(1-t,3);
+  const x=f.x1+(f.x2-f.x1)*e,y=f.y1+(f.y2-f.y1)*e-Math.sin(t*Math.PI)*130;
+  drawCard(x-44,y-62,88,124,f.card,{rot:Math.sin(t*9)*.35,tag:f.label});});
+ particles=particles.filter(p=>p.life>0);particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.25;p.life--;
+  ctx.globalAlpha=clamp(p.life/40,0,1);ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fill();ctx.globalAlpha=1});
+ toasts=toasts.filter(t=>t.life>0);toasts.forEach((t,i)=>{t.life--;rr(440,64+i*44,400,38,10);ctx.fillStyle='rgba(20,8,40,.92)';ctx.fill();
+  ctx.strokeStyle='#ffd24d';ctx.stroke();txt(t.t,640,89+i*44,17,'#ffd24d','center')});
+ ctx.restore();requestAnimationFrame(draw)}
+function fit(){const s=Math.min(innerWidth/W,innerHeight/H);cv.style.width=W*s+'px';cv.style.height=H*s+'px'}
+addEventListener('resize',fit);fit();
+cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect();mouse.x=(e.clientX-r.left)*W/r.width;mouse.y=(e.clientY-r.top)*H/r.height});
+cv.addEventListener('click',()=>{for(let i=buttons.length-1;i>=0;i--){const b=buttons[i];
+ if(mouse.x>b.x&&mouse.x<b.x+b.w&&mouse.y>b.y&&mouse.y<b.y+b.h){b.fn();break}}});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();
+ if(screen==='battle'&&B){if(k>='1'&&k<='7')playCard(+k-1);if(k==='f')B.feedMode=!B.feedMode;if(k==='e')endTurn()}
+ if(k==='c')screen='codex';if(k==='m'&&G)screen='map';
+ if(k==='escape')screen=B&&!B.over?'battle':G?'map':'title';
+ if(k===' '&&screen==='title')newRun(1);});
+// synthesized sound: a soft card snap on clicks
+let AC=null;cv.addEventListener('click',()=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();
+ const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=660;g.gain.setValueAtTime(.06,AC.currentTime);
+ g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+.09);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+.1)}catch(e){}});
+// screenshot poses: dense, deterministic gameplay frames
+const shot=new URLSearchParams(location.search).get('shot');
+if(shot){seed=777;newRun(1);G.table=shot==='boss'?23:11;G.hp=54;G.gold=214;G.score=4820;
+ G.relics=[0,2,8,13,20];G.deck.push(19,39,58,77,96,115,14,33);
+ if(shot==='map'){G.table=11;screen='map'}
+ else if(shot==='codex'){screen='codex'}
+ else{startBattle(shot==='boss'?23:11);B.dhp=shot==='boss'?168:74;B.dblock=12;B.poison=6;B.turn=4;B.energy=2;B.combo=1;
+  B.hand=[19,58,77,96,14];B.borrowed=[0,40,80];B.intent={kind:'HEAVY',val:19};
+  B.msg='3 of YOUR cards sit in his hand — he plays them back next turn!';
+  if(shot==='boss'){B.phase=2;B.hand=[119,99,79,59,39];B.borrowed=[5,25,45,65,85];B.energy=3;B.combo=2;
+   B.msg='PHASE II — the House holds 5 of YOUR cards and plays 3 back!';}}}
+draw();
+</script></body></html>
